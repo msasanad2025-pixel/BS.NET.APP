@@ -1,0 +1,6 @@
+{
+  "name": "BS.NET",
+  "description": "إدارة وتوليد وتصميم وطباعة كروت شبكات MikroTik User Manager v6 / v7 بدقة عالية وبصيغة A4 (60 كرتاً لكل صفحة).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
