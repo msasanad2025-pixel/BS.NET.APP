@@ -1,0 +1,200 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-brand: #0B6E7D;
+  --color-brand-hover: #095965;
+  --color-brand-soft: #E6F4F6;
+  --color-surface: #FFFFFF;
+  --color-canvas: #F4F6F9;
+  --color-ink: #0F172A;
+  --color-muted: #475569;
+  --color-line: #E2E8F0;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    direction: rtl;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    overflow-x: hidden;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+  }
+
+  input,
+  select,
+  textarea,
+  button {
+    font-family: inherit;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smooth horizontal scrollbars for template pickers on mobile */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Fixed A4 Preview Sheet Geometry (210mm x 297mm) */
+.bs-a4-sheet {
+  width: 210mm;
+  height: 297mm;
+  padding: 2.5mm 2.5mm 2mm 2.5mm;
+  box-sizing: border-box;
+  background: #ffffff;
+  color: #0f172a;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  overflow: hidden;
+  page-break-after: always;
+  break-after: page;
+}
+
+.bs-a4-sheet:last-child {
+  page-break-after: auto;
+  break-after: auto;
+}
+
+.bs-a4-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: repeat(12, minmax(0, 1fr));
+  gap: 0.6mm;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.bs-a4-sheet-custom {
+  padding: 1.5mm 1.5mm 1.5mm 1.5mm;
+}
+
+.bs-a4-grid-custom {
+  gap: 0.2mm;
+}
+
+.bs-voucher-cell {
+  break-inside: avoid;
+  page-break-inside: avoid;
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.2mm;
+  box-sizing: border-box;
+}
+
+.bs-voucher-cell-custom {
+  border-radius: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+
+.bs-a4-footer {
+  flex: 0 0 auto;
+  height: 4mm;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 6.5pt;
+  color: #64748b;
+  padding: 0 1mm;
+  margin-top: 0.8mm;
+}
+
+/* Crisp native print output */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-root {
+    position: static !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    height: auto !important;
+    width: auto !important;
+    display: block !important;
+  }
+
+  .bs-a4-scale-wrap {
+    transform: none !important;
+    width: 210mm !important;
+    height: auto !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .bs-a4-sheet {
+    margin: 0 !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    border: none !important;
+  }
+}
+
+/* Safe area padding for mobile bottom bar */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Custom range slider for touch */
+input[type="range"].bs-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  outline: none;
+}
+
+input[type="range"].bs-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #0B6E7D;
+  border: 3px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+  cursor: pointer;
+}
+
+input[type="range"].bs-range::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #0B6E7D;
+  border: 3px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+  cursor: pointer;
+}
