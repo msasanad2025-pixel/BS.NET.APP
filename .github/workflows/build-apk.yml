@@ -27,9 +27,9 @@ jobs:
           npm run build
 
       - name: Setup Capacitor & Build APK
-        run: |
+        run:
           npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
-          npx cap init "BS.NET" com.bsnet.app --web-dir dist
+          echo '{"appId":"com.bsnet.app","appName":"BS.NET","webDir":"dist"}' > capacitor.config.json
           npx cap add android
           npx cap sync android
           cd android && chmod +x gradlew && ./gradlew assembleDebug
