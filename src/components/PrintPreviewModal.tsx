@@ -90,7 +90,7 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
 
   const waitNextFrame = () =>
     new Promise<void>((resolve) => {
-      requestAnimationFrame(() => window.setTimeout(resolve, 16));
+      requestAnimationFrame(() => window.setTimeout(resolve, 24));
     });
 
   const saveAndOpenPdfOnMobile = async (pdfInstance: any, fileName: string) => {
@@ -134,8 +134,15 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
     });
 
     await waitNextFrame();
+    if (document.fonts && document.fonts.ready) {
+      await document.fonts.ready;
+    }
 
     const fileName = `BS.NET_${batch.packageSnapshot.profile.replace(/[^\w\-]/g, '_')}_${batch.cards.length}_cards.pdf`;
+
+    // أبعاد A4 ثابتة بالبكسل عند 96 DPI لمنع انزياح الأرقام على شاشات الجوال
+    const A4_PX_W = 794;
+    const A4_PX_H = 1123;
 
     try {
       const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
@@ -152,12 +159,15 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
 
       const stage = document.createElement('div');
       stage.style.position = 'fixed';
-      stage.style.left = '-9999px';
+      stage.style.left = '0';
       stage.style.top = '0';
-      stage.style.width = '210mm';
-      stage.style.height = '297mm';
+      stage.style.width = `${A4_PX_W}px`;
+      stage.style.height = `${A4_PX_H}px`;
       stage.style.background = '#ffffff';
       stage.style.overflow = 'hidden';
+      stage.style.zIndex = '-9999';
+      stage.style.pointerEvents = 'none';
+      stage.style.opacity = '0.01';
       document.body.appendChild(stage);
 
       try {
@@ -180,6 +190,12 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
           clone.style.transform = 'none';
           clone.style.margin = '0';
           clone.style.boxShadow = 'none';
+          clone.style.width = `${A4_PX_W}px`;
+          clone.style.height = `${A4_PX_H}px`;
+          clone.style.minWidth = `${A4_PX_W}px`;
+          clone.style.maxWidth = `${A4_PX_W}px`;
+          clone.style.minHeight = `${A4_PX_H}px`;
+          clone.style.maxHeight = `${A4_PX_H}px`;
           stage.appendChild(clone);
 
           const canvas = await html2canvas(clone, {
@@ -188,6 +204,26 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
             logging: false,
             backgroundColor: '#ffffff',
             allowTaint: false,
+            width: A4_PX_W,
+            height: A4_PX_H,
+            windowWidth: A4_PX_W,
+            windowHeight: A4_PX_H,
+            scrollX: 0,
+            scrollY: 0,
+            onclone: (clonedDoc) => {
+              // تصحيح إزاحة النص العمودية المعروفة في html2canvas على الجوال
+              const styleFix = clonedDoc.createElement('style');
+              styleFix.textContent = `
+                .bs-a4-sheet * {
+                  box-sizing: border-box !important;
+                }
+                .bs-a4-sheet .font-mono,
+                .bs-a4-sheet [dir="ltr"] {
+                  line-height: 1.15 !important;
+                }
+              `;
+              clonedDoc.head.appendChild(styleFix);
+            },
           });
 
           const imgData = canvas.toDataURL('image/jpeg', 0.95);
@@ -272,7 +308,7 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
               type="button"
               onClick={() =>
                 setTightGapMode((prev) =>
-                  prev === 'touch' ? 'tight' : prev === 'touch' ? 'normal' : 'tight'
+                  prev === 'touch' ? 'tight' : prev === 'tight' ? 'normal' : 'touch'
                 )
               }
               disabled={exporting}
