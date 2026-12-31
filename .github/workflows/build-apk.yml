@@ -24,11 +24,11 @@ jobs:
       - name: Install & Build Web
         run: |
           npm install --legacy-peer-deps
+          npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android @capacitor/filesystem @capacitor/share
           npm run build
 
       - name: Setup Capacitor & Build APK
         run: |
-          npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android @capacitor/filesystem @capacitor/share
           cat << 'EOF' > capacitor.config.json
           {
             "appId": "com.bsnet.app",
