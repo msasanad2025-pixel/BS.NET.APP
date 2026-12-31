@@ -67,12 +67,11 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
             ? 0.2
             : 0.5;
 
-  // Compute responsive display scale so 210mm A4 sheet (~794px) fits comfortably on mobile screens
   useEffect(() => {
     const updateScale = () => {
       const vw = window.innerWidth;
       const horizontalPadding = vw < 640 ? 24 : 48;
-      const a4PxWidth = 794; // 210mm @ 96dpi
+      const a4PxWidth = 794;
       const fitScale = Math.min(1, Math.max(0.38, (vw - horizontalPadding) / a4PxWidth));
       setScale(fitScale);
     };
@@ -81,7 +80,6 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
     return () => window.removeEventListener('resize', updateScale);
   }, []);
 
-  // Prevent background body scrolling while modal is open
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -95,6 +93,36 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
       requestAnimationFrame(() => window.setTimeout(resolve, 16));
     });
 
+  const saveAndOpenPdfOnMobile = async (pdfInstance: any, fileName: string) => {
+    try {
+      const { Capacitor } = await import('@capacitor/core');
+      if (Capacitor.isNativePlatform()) {
+        const { Filesystem, Directory } = await import('@capacitor/filesystem');
+        const { Share } = await import('@capacitor/share');
+
+        const dataUri: string = pdfInstance.output('datauristring');
+        const base64Data = dataUri.split(',')[1];
+
+        const savedFile = await Filesystem.writeFile({
+          path: fileName,
+          data: base64Data,
+          directory: Directory.Cache,
+        });
+
+        await Share.share({
+          title: fileName,
+          text: 'ملف كروت BS.NET جاهز للطباعة والحفظ',
+          url: savedFile.uri,
+          dialogTitle: 'حفظ في الجوال أو فتح للطباعة والتقريب',
+        });
+        return;
+      }
+    } catch (nativeErr) {
+      console.error('Native save fallback to web:', nativeErr);
+    }
+    pdfInstance.save(fileName);
+  };
+
   const handleExportPdf = async () => {
     setExportError(null);
     cancelExportRef.current = false;
@@ -102,7 +130,7 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
     setProgress({
       current: 0,
       total: totalPages,
-      label: 'جاري تجهيز الصفحات...',
+      label: 'جاري تجهيز الصفحات بدقة عالية...',
     });
 
     await waitNextFrame();
@@ -110,114 +138,76 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
     const fileName = `BS.NET_${batch.packageSnapshot.profile.replace(/[^\w\-]/g, '_')}_${batch.cards.length}_cards.pdf`;
 
     try {
-      if (totalPages === 1 && sheetRefs.current[0]) {
-        // Use html2pdf.js directly for single-page exports with exact A4 scale:2 useCORS:true
-        const html2pdfMod = await import('html2pdf.js');
-        const html2pdf = html2pdfMod.default;
-        setProgress({ current: 1, total: 1, label: 'جاري تجهيز الصفحة 1 من 1...' });
-        await waitNextFrame();
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+        import('html2canvas'),
+        import('jspdf'),
+      ]);
 
-        // Clone off-screen at unscaled native A4 dimensions for crisp geometry
-        const stage = document.createElement('div');
-        stage.style.position = 'fixed';
-        stage.style.left = '-9999px';
-        stage.style.top = '0';
-        stage.style.width = '210mm';
-        stage.style.background = '#ffffff';
-        const clone = sheetRefs.current[0].cloneNode(true) as HTMLElement;
-        clone.style.transform = 'none';
-        clone.style.margin = '0';
-        clone.style.boxShadow = 'none';
-        stage.appendChild(clone);
-        document.body.appendChild(stage);
+      const pdf = new jsPDF({
+        unit: 'mm',
+        format: 'a4',
+        orientation: 'portrait',
+        compress: true,
+      });
 
-        try {
-          await html2pdf()
-            .set({
-              margin: 0,
-              filename: fileName,
-              image: { type: 'jpeg', quality: 0.94 },
-              html2canvas: { scale: 2, useCORS: true, logging: false, backgroundColor: '#ffffff' },
-              jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-            })
-            .from(clone)
-            .save();
-        } finally {
-          document.body.removeChild(stage);
-        }
-      } else {
-        // Multi-page high-efficiency export (handles 1000 cards / 17 pages smoothly without freezing mobile WebView)
-        const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
-          import('html2canvas'),
-          import('jspdf'),
-        ]);
+      const stage = document.createElement('div');
+      stage.style.position = 'fixed';
+      stage.style.left = '-9999px';
+      stage.style.top = '0';
+      stage.style.width = '210mm';
+      stage.style.height = '297mm';
+      stage.style.background = '#ffffff';
+      stage.style.overflow = 'hidden';
+      document.body.appendChild(stage);
 
-        const pdf = new jsPDF({
-          unit: 'mm',
-          format: 'a4',
-          orientation: 'portrait',
-          compress: true,
-        });
-
-        const stage = document.createElement('div');
-        stage.style.position = 'fixed';
-        stage.style.left = '-9999px';
-        stage.style.top = '0';
-        stage.style.width = '210mm';
-        stage.style.height = '297mm';
-        stage.style.background = '#ffffff';
-        stage.style.overflow = 'hidden';
-        document.body.appendChild(stage);
-
-        try {
-          for (let i = 0; i < totalPages; i++) {
-            if (cancelExportRef.current) {
-              throw new Error('CANCELLED');
-            }
-            const sourceEl = sheetRefs.current[i];
-            if (!sourceEl) continue;
-
-            setProgress({
-              current: i + 1,
-              total: totalPages,
-              label: `جاري تجهيز الصفحات... صفحة ${i + 1} من ${totalPages}`,
-            });
-            await waitNextFrame();
-
-            stage.innerHTML = '';
-            const clone = sourceEl.cloneNode(true) as HTMLElement;
-            clone.style.transform = 'none';
-            clone.style.margin = '0';
-            clone.style.boxShadow = 'none';
-            stage.appendChild(clone);
-
-            const canvas = await html2canvas(clone, {
-              scale: 2,
-              useCORS: true,
-              logging: false,
-              backgroundColor: '#ffffff',
-              allowTaint: false,
-            });
-
-            const imgData = canvas.toDataURL('image/jpeg', 0.9);
-            if (i > 0) pdf.addPage('a4', 'portrait');
-            pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
-
-            // Free canvas memory immediately for mobile Safari / Android WebView
-            canvas.width = 0;
-            canvas.height = 0;
+      try {
+        for (let i = 0; i < totalPages; i++) {
+          if (cancelExportRef.current) {
+            throw new Error('CANCELLED');
           }
+          const sourceEl = sheetRefs.current[i];
+          if (!sourceEl) continue;
 
           setProgress({
-            current: totalPages,
+            current: i + 1,
             total: totalPages,
-            label: 'جاري حفظ ملف PDF...',
+            label: `جاري تجهيز الصفحات... صفحة ${i + 1} من ${totalPages}`,
           });
           await waitNextFrame();
-          pdf.save(fileName);
-        } finally {
-          if (stage.parentNode) document.body.removeChild(stage);
+
+          stage.innerHTML = '';
+          const clone = sourceEl.cloneNode(true) as HTMLElement;
+          clone.style.transform = 'none';
+          clone.style.margin = '0';
+          clone.style.boxShadow = 'none';
+          stage.appendChild(clone);
+
+          const canvas = await html2canvas(clone, {
+            scale: 2.5,
+            useCORS: true,
+            logging: false,
+            backgroundColor: '#ffffff',
+            allowTaint: false,
+          });
+
+          const imgData = canvas.toDataURL('image/jpeg', 0.95);
+          if (i > 0) pdf.addPage('a4', 'portrait');
+          pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+
+          canvas.width = 0;
+          canvas.height = 0;
         }
+
+        setProgress({
+          current: totalPages,
+          total: totalPages,
+          label: 'جاري تجهيز ملف PDF للحفظ في الجوال...',
+        });
+        await waitNextFrame();
+
+        await saveAndOpenPdfOnMobile(pdf, fileName);
+      } finally {
+        if (stage.parentNode) document.body.removeChild(stage);
       }
 
       setExporting(false);
@@ -227,13 +217,13 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
         return;
       }
       setExportError(
-        'تعذر حفظ ملف PDF مباشرة في هذا المتصفح. يمكنك الضغط على زر "طباعة / حفظ كـ PDF" كبديل فوري.'
+        'حدث خطأ أثناء إنشاء ملف PDF. يرجى المحاولة مرة أخرى أو تقليل عدد الكروت في الدفعة.'
       );
     }
   };
 
-  const handleNativePrint = () => {
-    window.print();
+  const handleNativePrint = async () => {
+    await handleExportPdf();
   };
 
   const jumpToPage = (pageNum: number) => {
@@ -250,7 +240,7 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-[#1E293B] flex flex-col print-only-root">
-      {/* Top Preview Action Bar (hidden during print) */}
+      {/* Top Preview Action Bar */}
       <div className="no-print bg-[#0F172A] text-white border-b border-white/10 px-3 sm:px-5 py-2.5 shrink-0">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
           <div className="min-w-0">
@@ -282,7 +272,7 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
               type="button"
               onClick={() =>
                 setTightGapMode((prev) =>
-                  prev === 'tight' ? 'touch' : prev === 'touch' ? 'normal' : 'tight'
+                  prev === 'touch' ? 'tight' : prev === 'touch' ? 'normal' : 'tight'
                 )
               }
               disabled={exporting}
@@ -326,7 +316,7 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
               className="h-10 px-3.5 rounded-lg bg-[#0B6E7D] hover:bg-[#0E8395] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 whitespace-nowrap"
             >
               <Download className="w-4 h-4" />
-              <span>حفظ PDF مباشرة</span>
+              <span>حفظ ومشاركة PDF</span>
             </button>
 
             <button
@@ -353,7 +343,7 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
               className="h-10 px-3 rounded-lg bg-white text-[#0F172A] hover:bg-[#E2E8F0] text-xs font-bold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 whitespace-nowrap"
             >
               <Printer className="w-4 h-4" />
-              <span>طباعة</span>
+              <span>طباعة PDF</span>
             </button>
 
             <button
@@ -368,7 +358,7 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
           </div>
         </div>
 
-        {/* Page Jump Toolbar for multi-page batches */}
+        {/* Page Jump Toolbar */}
         {totalPages > 1 && (
           <div className="max-w-7xl mx-auto mt-2 pt-2 border-t border-white/10 flex items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-1.5">
@@ -412,7 +402,7 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
         )}
       </div>
 
-      {/* PDF Fallback Error Alert */}
+      {/* PDF Error Alert */}
       {exportError && (
         <div className="no-print bg-[#FEF2F2] border-b border-[#FCA5A5] text-[#991B1B] px-4 py-2.5 text-sm flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2">
@@ -421,10 +411,10 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
           </div>
           <button
             type="button"
-            onClick={handleNativePrint}
+            onClick={handleExportPdf}
             className="h-9 px-3.5 rounded-lg bg-[#991B1B] text-white text-xs font-bold hover:bg-[#7F1D1D]"
           >
-            طباعة / حفظ كـ PDF الآن
+            إعادة المحاولة
           </button>
         </div>
       )}
@@ -437,7 +427,7 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
         <div className="flex flex-col items-center gap-5 print:gap-0 print:block">
           {pages.map((pageCards, pageIndex) => {
             const pageNum = pageIndex + 1;
-            const scaledHeightPx = Math.round(1123 * scale); // 297mm @ 96dpi ≈ 1123px
+            const scaledHeightPx = Math.round(1123 * scale);
             const scaledWidthPx = Math.round(794 * scale);
 
             return (
@@ -531,13 +521,4 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
               onClick={() => {
                 cancelExportRef.current = true;
               }}
-              className="h-10 px-5 rounded-xl border border-[#CBD5E1] text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC]"
-            >
-              إلغاء التصدير
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
+              className="h-10 px-5 rounded-xl
