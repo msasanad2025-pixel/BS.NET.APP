@@ -180,8 +180,6 @@ export function buildRouterBaseUrl(config: RouterConfig): string {
 
 /**
  * Attempts a real REST API probe against MikroTik RouterOS v7 User Manager.
- * For RouterOS v6 (no built-in REST API), explains clearly so the user can proceed cleanly
- * with local design, PDF printing, and CSV export without fabricating a connection.
  */
 export async function testRouterConnection(
   config: RouterConfig
@@ -191,7 +189,7 @@ export async function testRouterConnection(
       ok: false,
       isV6Info: true,
       error:
-        'إصدار RouterOS v6 لا يدعم واجهة REST API مباشرة من المتصفح. يمكنك الدخول مباشرة لتوليد الكروت وحفظ PDF وملف CSV للعمل مع User Manager v6.',
+        'إصدار RouterOS v6 لا يدعم واجهة REST API مباشرة من المتصفح. يمكنك الدخول مباشرة لتوليد الكروت وحفظ PDF وملف سكريبت (.rsc) أو CSV للعمل مع User Manager v6.',
     };
   }
 
@@ -216,7 +214,10 @@ export async function testRouterConnection(
       return { ok: false, error: 'اسم المستخدم أو كلمة المرور غير صحيحة في الراوتر.' };
     }
     if (!response.ok) {
-      return { ok: false, error: `استجاب الراوتر برمز خطأ (${response.status}). تأكد من تفعيل REST API و User Manager v7.` };
+      return {
+        ok: false,
+        error: `استجاب الراوتر برمز خطأ (${response.status}). تأكد من تفعيل REST API و User Manager v7.`,
+      };
     }
     return { ok: true };
   } catch (err) {
@@ -263,6 +264,51 @@ export function downloadBatchCsv(
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/**
+ * Exports a ready-to-import MikroTik RouterOS (.rsc) script for both v6 and v7 User Manager.
+ */
+export function downloadBatchRscScript(
+  version: 'v6' | 'v7',
+  profile: string,
+  cards: VoucherCard[],
+  customerOrOwner = 'admin'
+): void {
+  const esc = (val: string) => val.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  const lines: string[] = [];
+  const prof = esc(profile);
+
+  if (version === 'v6') {
+    const cust = esc(customerOrOwner || 'admin');
+    lines.push('/tool user-manager user');
+    for (const card of cards) {
+      const u = esc(card.username);
+      const p = esc(card.password ?? card.username);
+      lines.push(
+        `add customer="${cust}" disabled=no password="${p}" shared-users=1 username="${u}" comment="BS.NET"`
+      );
+      lines.push(`create-and-activate-profile "${u}" customer="${cust}" profile="${prof}"`);
+    }
+  } else {
+    for (const card of cards) {
+      const u = esc(card.username);
+      const p = esc(card.password ?? card.username);
+      lines.push(`/user-manager/user/add name="${u}" password="${p}" comment="BS.NET"`);
+      lines.push(`/user-manager/user-profile/add user="${u}" profile="${prof}"`);
+    }
+  }
+
+  const content = lines.join('\r\n');
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `BS.NET_${version}_${profile.replace(/[^\w\-]/g, '_')}_${cards.length}.rsc`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export async function fetchRouterCardsStatus(
   config: RouterConfig
 ): Promise<{ ok: boolean; cards: ManagedCardRecord[]; error?: string }> {
@@ -281,9 +327,10 @@ export async function fetchRouterCardsStatus(
   };
 
   try {
-    const [usersRes, sessionsRes] = await Promise.all([
+    const [usersRes, sessionsRes, userProfilesRes] = await Promise.all([
       fetch(`${baseUrl}/rest/user-manager/user`, { method: 'GET', headers }),
       fetch(`${baseUrl}/rest/user-manager/session`, { method: 'GET', headers }),
+      fetch(`${baseUrl}/rest/user-manager/user-profile`, { method: 'GET', headers }),
     ]);
 
     if (!usersRes.ok) {
@@ -298,6 +345,18 @@ export async function fetchRouterCardsStatus(
     const sessions = sessionsRes.ok
       ? ((await sessionsRes.json()) as Array<Record<string, unknown>>)
       : [];
+    const userProfiles = userProfilesRes.ok
+      ? ((await userProfilesRes.json()) as Array<Record<string, unknown>>)
+      : [];
+
+    const profileMap = new Map<string, string>();
+    for (const up of userProfiles) {
+      const uName = String(up.user ?? '');
+      const pName = String(up.profile ?? '');
+      if (uName && pName) {
+        profileMap.set(uName, pName);
+      }
+    }
 
     const activeMap = new Map<string, { uptime?: string; ip?: string }>();
     for (const s of sessions) {
@@ -319,7 +378,7 @@ export async function fetchRouterCardsStatus(
       return {
         username,
         password: u.password ? String(u.password) : undefined,
-        profile: u.group ? String(u.group) : String(u.comment ?? '—'),
+        profile: profileMap.get(username) ?? (u.group ? String(u.group) : String(u.comment ?? '—')),
         status,
         source: 'router',
         uptime: activeInfo?.uptime,
@@ -369,7 +428,8 @@ export async function fetchRouterNeighbors(
     return {
       ok: false,
       neighbors: [],
-      error: 'جلب قائمة النيبورس (Neighbors) مباشرة متاح في نظام RouterOS v7 عبر REST API. في نظام 6 يمكنك إضافة المودمات والأنتينات وحفظها يدوياً.',
+      error:
+        'جلب قائمة النيبورس (Neighbors) مباشرة متاح في نظام RouterOS v7 عبر REST API. في نظام 6 يمكنك إضافة المودمات والأنتينات وحفظها يدوياً.',
     };
   }
 
@@ -430,7 +490,7 @@ export async function syncBatchToRouter(
       syncedCount: 0,
       total,
       error:
-        'المزامنة التلقائية عبر المتصفح متاحة لنظام RouterOS v7 فقط (لأن نظام 6 لا يدعم REST API). صدّر ملف CSV لإضافته في User Manager v6.',
+        'المزامنة التلقائية عبر المتصفح متاحة لنظام RouterOS v7 فقط (لأن نظام 6 لا يدعم REST API). صدّر ملف السكريبت (.rsc) لإضافته في User Manager v6.',
     };
   }
 
@@ -445,25 +505,26 @@ export async function syncBatchToRouter(
 
   for (let i = 0; i < batch.cards.length; i++) {
     const card = batch.cards[i];
-    const body: Record<string, string> = {
+    const userBody: Record<string, string> = {
       name: card.username,
       password: card.password ?? card.username,
-      group: batch.packageSnapshot.profile,
       comment: 'BS.NET',
     };
 
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 5000);
+
     try {
-      const res = await fetch(`${baseUrl}/rest/user-manager/user`, {
+      // 1. إنشاء المستخدم في User Manager v7
+      const userRes = await fetch(`${baseUrl}/rest/user-manager/user`, {
         method: 'PUT',
         headers,
-        body: JSON.stringify(body),
+        body: JSON.stringify(userBody),
         signal: controller.signal,
       });
-      window.clearTimeout(timeout);
 
-      if (res.status === 401 || res.status === 403) {
+      if (userRes.status === 401 || userRes.status === 403) {
+        window.clearTimeout(timeout);
         return {
           ok: false,
           syncedCount,
@@ -472,14 +533,38 @@ export async function syncBatchToRouter(
         };
       }
 
-      if (res.ok) {
+      const userText = !userRes.ok ? await userRes.text().catch(() => '') : '';
+      const userExists = /already exists|already have/i.test(userText);
+
+      if (!userRes.ok && !userExists) {
+        window.clearTimeout(timeout);
+        return {
+          ok: false,
+          syncedCount,
+          total,
+          error: `رفض الراوتر إنشاء الكرت (${card.username}) برمز ${userRes.status}.`,
+        };
+      }
+
+      // 2. ربط المستخدم بالبروفايل (إجباري في RouterOS v7 لكي يعمل الكرت)
+      const profileRes = await fetch(`${baseUrl}/rest/user-manager/user-profile`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({
+          user: card.username,
+          profile: batch.packageSnapshot.profile,
+        }),
+        signal: controller.signal,
+      });
+      window.clearTimeout(timeout);
+
+      if (profileRes.ok) {
         syncedCount++;
         continue;
       }
 
-      // Treat already-existing usernames as synced so retries are safe
-      const text = await res.text().catch(() => '');
-      if (/already exists|already have/i.test(text)) {
+      const profileText = await profileRes.text().catch(() => '');
+      if (/already exists|already have/i.test(profileText)) {
         syncedCount++;
         continue;
       }
@@ -488,7 +573,7 @@ export async function syncBatchToRouter(
         ok: false,
         syncedCount,
         total,
-        error: `رفض الراوتر إضافة الكرت (${card.username}) برمز ${res.status}. تأكد من وجود البروفايل "${batch.packageSnapshot.profile}" في اليوزرمانجر.`,
+        error: `تم إنشاء الكرت (${card.username}) ولكن فشل ربطه بالبروفايل "${batch.packageSnapshot.profile}" (رمز ${profileRes.status}). تأكد من تطابق اسم البروفايل تماماً في اليوزرمانجر.`,
       };
     } catch {
       window.clearTimeout(timeout);
