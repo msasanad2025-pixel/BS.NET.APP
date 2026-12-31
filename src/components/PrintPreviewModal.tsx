@@ -521,4 +521,13 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
               onClick={() => {
                 cancelExportRef.current = true;
               }}
-              className="h-10 px-5 rounded-xl
+              className="h-10 px-5 rounded-xl border border-[#CBD5E1] text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC]"
+            >
+              إلغاء التصدير
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
