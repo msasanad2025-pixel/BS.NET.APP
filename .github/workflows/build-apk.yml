@@ -27,7 +27,7 @@ jobs:
           npm run build
 
       - name: Setup Capacitor & Build APK
-        run:
+        run: |
           npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
           echo '{"appId":"com.bsnet.app","appName":"BS.NET","webDir":"dist"}' > capacitor.config.json
           npx cap add android
