@@ -134,23 +134,61 @@ export const VoucherCard: React.FC<VoucherCardProps> = ({
       ? (e: React.PointerEvent<HTMLDivElement>) => onElementPointerDown(key, e)
       : undefined;
 
-  const baseMoveStyle = (key: MovableElementKey, x: number, y: number): React.CSSProperties => ({
-    position: 'absolute',
-    left: `${x}%`,
-    top: `${y}%`,
-    transform: 'translate(-50%, -50%)',
-    cursor: interactive ? (isDragging && selectedElement === key ? 'grabbing' : 'grab') : 'default',
-    touchAction: interactive ? 'none' : 'auto',
-    userSelect: 'none',
-    zIndex: selectedElement === key ? 20 : 10,
-    padding: interactive ? '2px 5px' : '0',
-    borderRadius: interactive ? '5px' : '0',
-    border: getOutlineStyle(key),
-    backgroundColor: getSelectedBg(key),
-    whiteSpace: 'pre-line',
-    textAlign: 'center',
-    lineHeight: 1.2,
-  });
+  /**
+   * حاوية توسيط ثابتة بدون transform: translate(-50%, -50%)
+   * تضمن تطابق مكان العنصر بين المعاينة وملف PDF على الجوال بنسبة 100%
+   */
+  const renderPositionedElement = (
+    key: MovableElementKey,
+    x: number,
+    y: number,
+    content: React.ReactNode,
+    extraTextStyle: React.CSSProperties = {},
+    dir?: 'ltr' | 'rtl' | 'auto'
+  ) => {
+    const zIdx = key === 'code' ? (selectedElement === 'code' ? 22 : 12) : selectedElement === key ? 20 : 10;
+
+    return (
+      <div
+        style={{
+          position: 'absolute',
+          left: `${x * 2 - 100}%`,
+          width: '200%',
+          top: `${y * 2 - 100}%`,
+          height: '200%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          pointerEvents: 'none',
+          zIndex: zIdx,
+        }}
+      >
+        <div
+          onPointerDown={makeHandler(key)}
+          dir={dir}
+          style={{
+            pointerEvents: interactive ? 'auto' : 'none',
+            cursor: interactive ? (isDragging && selectedElement === key ? 'grabbing' : 'grab') : 'default',
+            touchAction: interactive ? 'none' : 'auto',
+            userSelect: 'none',
+            padding: interactive ? '2px 5px' : '0',
+            borderRadius: interactive ? '5px' : '0',
+            border: getOutlineStyle(key),
+            backgroundColor: getSelectedBg(key),
+            whiteSpace: 'pre-line',
+            textAlign: 'center',
+            lineHeight: 1.15,
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            ...extraTextStyle,
+          }}
+        >
+          {content}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div
@@ -320,69 +358,60 @@ export const VoucherCard: React.FC<VoucherCardProps> = ({
       )}
 
       {/* 1. Network Name */}
-      {networkText && (
-        <div
-          onPointerDown={makeHandler('network')}
-          style={{
-            ...baseMoveStyle('network', design.networkPos.x, design.networkPos.y),
+      {networkText &&
+        renderPositionedElement(
+          'network',
+          design.networkPos.x,
+          design.networkPos.y,
+          networkText,
+          {
             color: colorForY(design.networkPos.y),
             fontSize: `${(design.networkPos.fontSize * scaleFactor).toFixed(2)}pt`,
             fontWeight: 700,
             textShadow: customShadow,
-            maxWidth: '90%',
+            maxWidth: '45%',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
-          }}
-        >
-          {networkText}
-        </div>
-      )}
+          }
+        )}
 
       {/* 2. Price */}
-      {priceText && (
-        <div
-          onPointerDown={makeHandler('price')}
-          dir="auto"
-          style={{
-            ...baseMoveStyle('price', design.pricePos.x, design.pricePos.y),
+      {priceText &&
+        renderPositionedElement(
+          'price',
+          design.pricePos.x,
+          design.pricePos.y,
+          priceText,
+          {
             color: colorForY(design.pricePos.y, true),
             fontSize: `${(design.pricePos.fontSize * scaleFactor).toFixed(2)}pt`,
             fontWeight: 800,
             fontVariantNumeric: 'tabular-nums',
             textShadow: customShadow,
-          }}
-        >
-          {priceText}
-        </div>
-      )}
+          },
+          'auto'
+        )}
 
       {/* 3. Code Block (User Only or User + Pass) */}
-      <div
-        onPointerDown={makeHandler('code')}
-        dir="ltr"
-        style={{
-          ...baseMoveStyle('code', design.codeX, design.codeY),
-          color: resolvedCodeColor,
-          maxWidth: '95%',
-          textAlign: 'center',
-          textShadow: customShadow,
-          zIndex: selectedElement === 'code' ? 22 : 12,
-        }}
-      >
-        {voucherType === 'user_only' ? (
-          <div
+      {renderPositionedElement(
+        'code',
+        design.codeX,
+        design.codeY,
+        voucherType === 'user_only' ? (
+          <span
             style={{
-              fontFamily: '"JetBrains Mono", ui-monospace, monospace',
+              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
               fontWeight: 700,
               fontSize: codeFontCss,
-              lineHeight: 1.05,
+              lineHeight: 1,
               letterSpacing: '0.03em',
               whiteSpace: 'nowrap',
               fontVariantNumeric: 'tabular-nums',
+              display: 'inline-block',
             }}
           >
             {card.username}
-          </div>
+          </span>
         ) : (
           <div
             style={{
@@ -395,16 +424,16 @@ export const VoucherCard: React.FC<VoucherCardProps> = ({
             <div
               style={{
                 display: 'flex',
-                alignItems: 'baseline',
+                alignItems: 'center',
                 justifyContent: 'center',
                 gap: isPreview ? '5px' : '0.9mm',
                 whiteSpace: 'nowrap',
-                lineHeight: 1.05,
+                lineHeight: 1,
               }}
             >
               <span
                 style={{
-                  fontFamily: '"JetBrains Mono", ui-monospace, monospace',
+                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
                   fontSize: labelFontCss,
                   fontWeight: 600,
                   opacity: 0.78,
@@ -415,7 +444,7 @@ export const VoucherCard: React.FC<VoucherCardProps> = ({
               </span>
               <span
                 style={{
-                  fontFamily: '"JetBrains Mono", ui-monospace, monospace',
+                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
                   fontSize: codeFontCss,
                   fontWeight: 700,
                   letterSpacing: '0.02em',
@@ -428,16 +457,16 @@ export const VoucherCard: React.FC<VoucherCardProps> = ({
             <div
               style={{
                 display: 'flex',
-                alignItems: 'baseline',
+                alignItems: 'center',
                 justifyContent: 'center',
                 gap: isPreview ? '5px' : '0.9mm',
                 whiteSpace: 'nowrap',
-                lineHeight: 1.05,
+                lineHeight: 1,
               }}
             >
               <span
                 style={{
-                  fontFamily: '"JetBrains Mono", ui-monospace, monospace',
+                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
                   fontSize: labelFontCss,
                   fontWeight: 600,
                   opacity: 0.78,
@@ -448,7 +477,7 @@ export const VoucherCard: React.FC<VoucherCardProps> = ({
               </span>
               <span
                 style={{
-                  fontFamily: '"JetBrains Mono", ui-monospace, monospace',
+                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
                   fontSize: codeFontCss,
                   fontWeight: 700,
                   letterSpacing: '0.02em',
@@ -459,81 +488,84 @@ export const VoucherCard: React.FC<VoucherCardProps> = ({
               </span>
             </div>
           </div>
-        )}
-      </div>
+        ),
+        {
+          color: resolvedCodeColor,
+          maxWidth: '47.5%',
+          textAlign: 'center',
+          textShadow: customShadow,
+        },
+        'ltr'
+      )}
 
       {/* 4. Data Limit (GB) */}
-      {dataText && (
-        <div
-          onPointerDown={makeHandler('data')}
-          dir="auto"
-          style={{
-            ...baseMoveStyle('data', design.dataPos.x, design.dataPos.y),
+      {dataText &&
+        renderPositionedElement(
+          'data',
+          design.dataPos.x,
+          design.dataPos.y,
+          dataText,
+          {
             color: colorForY(design.dataPos.y),
             fontSize: `${(design.dataPos.fontSize * scaleFactor).toFixed(2)}pt`,
             fontWeight: 700,
             fontVariantNumeric: 'tabular-nums',
             textShadow: customShadow,
-          }}
-        >
-          {dataText}
-        </div>
-      )}
+          },
+          'auto'
+        )}
 
       {/* 5. Days (independent element) */}
-      {daysText && (
-        <div
-          onPointerDown={makeHandler('days')}
-          dir="auto"
-          style={{
-            ...baseMoveStyle('days', design.daysPos.x, design.daysPos.y),
+      {daysText &&
+        renderPositionedElement(
+          'days',
+          design.daysPos.x,
+          design.daysPos.y,
+          daysText,
+          {
             color: colorForY(design.daysPos.y),
             fontSize: `${(design.daysPos.fontSize * scaleFactor).toFixed(2)}pt`,
             fontWeight: 600,
             fontVariantNumeric: 'tabular-nums',
             textShadow: customShadow,
-          }}
-        >
-          {daysText}
-        </div>
-      )}
+          },
+          'auto'
+        )}
 
       {/* 6. Hours (independent element) */}
-      {hoursText && (
-        <div
-          onPointerDown={makeHandler('hours')}
-          dir="auto"
-          style={{
-            ...baseMoveStyle('hours', design.hoursPos.x, design.hoursPos.y),
+      {hoursText &&
+        renderPositionedElement(
+          'hours',
+          design.hoursPos.x,
+          design.hoursPos.y,
+          hoursText,
+          {
             color: colorForY(design.hoursPos.y),
             fontSize: `${(design.hoursPos.fontSize * scaleFactor).toFixed(2)}pt`,
             fontWeight: 600,
             fontVariantNumeric: 'tabular-nums',
             textShadow: customShadow,
-          }}
-        >
-          {hoursText}
-        </div>
-      )}
+          },
+          'auto'
+        )}
 
-      {/* 6. Support Phone */}
-      {phoneText && (
-        <div
-          onPointerDown={makeHandler('phone')}
-          dir="ltr"
-          style={{
-            ...baseMoveStyle('phone', design.phonePos.x, design.phonePos.y),
+      {/* 7. Support Phone */}
+      {phoneText &&
+        renderPositionedElement(
+          'phone',
+          design.phonePos.x,
+          design.phonePos.y,
+          phoneText,
+          {
             color: colorForY(design.phonePos.y),
-            fontFamily: '"JetBrains Mono", ui-monospace, monospace',
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
             fontSize: `${(design.phonePos.fontSize * scaleFactor).toFixed(2)}pt`,
             fontWeight: 600,
             fontVariantNumeric: 'tabular-nums',
             textShadow: customShadow,
-          }}
-        >
-          {phoneText}
-        </div>
-      )}
+          },
+          'ltr'
+        )}
     </div>
   );
 };
